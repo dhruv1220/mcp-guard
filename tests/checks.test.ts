@@ -364,6 +364,44 @@ describe("risky-stdio-command", () => {
     )) as any[];
     expect(good.filter((f: any) => /Unpinned/.test(f.message))).toHaveLength(0);
   });
+  it("flags floating tags and ranges as unpinned, passes exact versions", async () => {
+    // A dist-tag or a range still resolves to whatever is newest on
+    // every start — only an exact x.y.z is a pin.
+    const floating = [
+      "some-pkg@latest",
+      "some-pkg@beta",
+      "some-pkg@next",
+      "some-pkg@^1.2.3",
+      "some-pkg@~1.2.3",
+      "some-pkg@1.2",
+      "some-pkg@1",
+      "some-pkg@*",
+      "@scope/pkg@latest",
+    ];
+    for (const spec of floating) {
+      const findings = (await run(
+        "risky-stdio-command",
+        stdio({ command: "npx", args: ["-y", spec] })
+      )) as any[];
+      expect(findings.filter((f: any) => /Unpinned/.test(f.message))).toHaveLength(1);
+      const unpinned = findings.find((f: any) => /Unpinned/.test(f.message));
+      expect(unpinned.message).toContain(spec);
+      expect(unpinned.remediation).toContain(`${stripVersion(spec)}@x.y.z`);
+    }
+    const pinned = [
+      "some-pkg@1.2.3",
+      "some-pkg@1.2.3-beta.1",
+      "some-pkg@0.0.1",
+      "@scope/pkg@2.0.0",
+    ];
+    for (const spec of pinned) {
+      const findings = (await run(
+        "risky-stdio-command",
+        stdio({ command: "npx", args: ["-y", spec] })
+      )) as any[];
+      expect(findings.filter((f: any) => /Unpinned/.test(f.message))).toHaveLength(0);
+    }
+  });
   it("ignores remote servers", async () => {
     expect((await run("risky-stdio-command", remote())) as any[]).toHaveLength(0);
   });

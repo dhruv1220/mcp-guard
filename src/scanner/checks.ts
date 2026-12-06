@@ -440,9 +440,11 @@ function parsePackageRunner(
   const noYes = rest.includes("-y") || rest.includes("--yes");
   const pkg = rest.find((a) => !a.startsWith("-")) ?? "";
   if (!pkg) return null;
-  // Pinned only when an explicit version is present; anything else
-  // auto-resolves to latest on every agent start.
-  const pinned = stripVersion(pkg) !== pkg;
+  // Pinned only when the version is an exact x.y.z. A dist-tag
+  // (`@latest`, `@beta`) or a range (`@^1.2.3`, `@~1.2.3`, `@1.2`)
+  // still resolves to whatever is newest on every agent start, so
+  // counting any `@version` as pinned let floating specs through.
+  const pinned = isExactVersion(pkg);
   return { runner, pkg, pinned, autoInstall: noYes };
 }
 
@@ -509,7 +511,7 @@ const riskyStdioCommandCheck: Check = {
           server.name,
           `Unpinned auto-install: \`${server.command} -y ${pkg.pkg}\` fetches the latest package on every start — a supply-chain compromise or breaking release hits you silently.`,
           `command: ${server.command} -y ${pkg.pkg}`,
-          `Pin a version (${pkg.pkg}@x.y.z) and verify the publisher before first use.`
+          `Pin a version (${stripVersion(pkg.pkg)}@x.y.z) and verify the publisher before first use.`
         )
       );
     }
@@ -528,6 +530,22 @@ export function stripVersion(spec: string): string {
   const at = spec.lastIndexOf("@");
   if (at > 0) return spec.slice(0, at);
   return spec;
+}
+
+/** Exact `x.y.z` versions, with optional prerelease/build metadata. */
+const EXACT_VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+
+/**
+ * True only when an npm spec pins an exact version (`pkg@1.2.3`,
+ * `@scope/pkg@2.0.0-beta.1`). A spec with no version, a dist-tag
+ * (`@latest`, `@beta`), or a range (`@^1.2.3`, `@~1.2.3`, `@1.2`,
+ * `@*`) floats, so it is not a pin — it resolves to whatever is
+ * newest on every install.
+ */
+export function isExactVersion(spec: string): boolean {
+  const at = spec.lastIndexOf("@");
+  if (at <= 0) return false;
+  return EXACT_VERSION_RE.test(spec.slice(at + 1));
 }
 
 async function npmPackageAge(pkg: string): Promise<
