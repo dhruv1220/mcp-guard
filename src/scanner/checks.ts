@@ -533,7 +533,7 @@ export function stripVersion(spec: string): string {
 }
 
 /** Exact `x.y.z` versions, with optional prerelease/build metadata. */
-const EXACT_VERSION_RE = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
+const EXACT_VERSION_RE = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 
 /**
  * True only when an npm spec pins an exact version (`pkg@1.2.3`,

@@ -390,6 +390,7 @@ describe("risky-stdio-command", () => {
     }
     const pinned = [
       "some-pkg@1.2.3",
+      "some-pkg@v1.2.3",
       "some-pkg@1.2.3-beta.1",
       "some-pkg@0.0.1",
       "@scope/pkg@2.0.0",
