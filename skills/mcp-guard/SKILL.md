@@ -26,7 +26,8 @@ language: what is exposed, and what an attacker (or a compromised server) could
 do with it. Priorities:
 
 - `risky-stdio-command` (critical–medium) — `curl | sh`, `sudo`, encoded
-  PowerShell, unpinned `npx -y` auto-installs. This is the most common real
+  PowerShell, unpinned `npx -y` auto-installs (only an exact `x.y.z` counts
+  as pinned — a dist-tag or range still floats). This is the most common real
   infection vector: the command in the config IS the payload.
 - `hardcoded-secret` (high) — tokens committed in `env`/headers. Tell the user
   to rotate the secret and move it to an env var or secret manager; never echo
