@@ -161,7 +161,7 @@ not what should happen.
 |---|---|---|
 | `no-auth` | high | Remote (HTTP/SSE) server with no `Authorization` header or token |
 | `plaintext-http` | high | Remote URL over `http://` instead of `https://` |
-| `wildcard-bind` | medium | Server URL bound to `0.0.0.0` (exposed to the local network) |
+| `wildcard-bind` | medium | Server URL bound to a wildcard address (`0.0.0.0` or `[::]`, exposed to the local network) |
 | `url-credentials` | high | Credentials embedded in the server URL's userinfo (redacted in all output) |
 | `url-query-credentials` | high | Credentials in the server URL's query string (`?api_key=…`, redacted in all output) |
 | `hardcoded-secret` | high | API keys / tokens committed in `env`, headers, or stdio `args` (redacted in output) |

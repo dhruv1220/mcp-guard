@@ -88,6 +88,14 @@ describe("plaintext-http", () => {
     )) as any[];
     expect(findings[0].severity).toBe("info");
   });
+  it("downgrades IPv6 loopback http to info", async () => {
+    // URL.hostname returns IPv6 hosts bracketed ([::1]); the loopback
+    // set holds the bare form, so the brackets must be stripped first.
+    for (const url of ["http://[::1]:8080/mcp", "http://[0:0:0:0:0:0:0:1]:8080/mcp"]) {
+      const findings = (await run("plaintext-http", remote({ url }))) as any[];
+      expect(findings[0].severity).toBe("info");
+    }
+  });
   it("passes https", async () => {
     expect((await run("plaintext-http", remote())) as any[]).toHaveLength(0);
   });
@@ -101,6 +109,19 @@ describe("wildcard-bind", () => {
     )) as any[];
     expect(findings).toHaveLength(1);
     expect(findings[0].severity).toBe("medium");
+  });
+  it("flags the IPv6 wildcard [::] (and its expanded form)", async () => {
+    for (const url of ["http://[::]:8080/mcp", "http://[0:0:0:0:0:0:0:0]:8080/mcp"]) {
+      const findings = (await run("wildcard-bind", remote({ url }))) as any[];
+      expect(findings).toHaveLength(1);
+      expect(findings[0].severity).toBe("medium");
+      expect(findings[0].message).toContain("binds [::]");
+    }
+  });
+  it("passes loopback addresses", async () => {
+    for (const url of ["http://127.0.0.1:8080/mcp", "http://[::1]:8080/mcp"]) {
+      expect((await run("wildcard-bind", remote({ url }))) as any[]).toHaveLength(0);
+    }
   });
 });
 

@@ -62,9 +62,16 @@ function finding(
   return { checkId, title, severity, server, message, evidence, remediation };
 }
 
+/**
+ * Lowercased hostname of a URL, with IPv6 brackets stripped: the URL
+ * parser returns `[::1]` and `[::]` bracketed, but the loopback and
+ * wildcard comparisons below use the bare forms (`::1`, `::`), and
+ * expanded spellings (`[0:0:0:0:0:0:0:1]`) normalize to the same.
+ */
 function hostOf(url: string): string {
   try {
-    return new URL(url).hostname.toLowerCase();
+    const host = new URL(url).hostname.toLowerCase();
+    return host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
   } catch {
     return "";
   }
@@ -256,18 +263,21 @@ const plaintextHttpCheck: Check = {
 
 const wildcardBindCheck: Check = {
   id: "wildcard-bind",
-  title: "Server bound to 0.0.0.0",
+  title: "Server bound to a wildcard address",
   async: false,
   run(server) {
     if (server.transport === "stdio" || !server.url) return [];
-    if (hostOf(server.url) !== "0.0.0.0") return [];
+    const host = hostOf(server.url);
+    // 0.0.0.0 and :: are the same exposure: the endpoint listens on
+    // every interface, not just loopback.
+    if (host !== "0.0.0.0" && host !== "::") return [];
     return [
       finding(
         "wildcard-bind",
-        "Server bound to 0.0.0.0",
+        "Server bound to a wildcard address",
         "medium",
         server.name,
-        "Server URL binds 0.0.0.0 — the MCP endpoint is exposed to the whole local network, not just this machine (the 'NeighborJack' pattern).",
+        `Server URL binds ${host === "::" ? "[::]" : host} — the MCP endpoint is exposed to the whole local network, not just this machine (the 'NeighborJack' pattern).`,
         `url: ${redactUrlCredentials(server.url)}`,
         "Bind to 127.0.0.1 unless remote access is intentional, and require authentication either way."
       ),
