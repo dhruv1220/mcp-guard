@@ -175,7 +175,20 @@ export function redactUrlsInText(text: string): string {
   return text.replace(/https?:\/\/[^\s"'`<>]+/g, (m) => redactUrlCredentials(m));
 }
 
-const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1"]);
+/**
+ * True for loopback hosts: `localhost`, IPv6 `::1`, and the whole IPv4
+ * 127/8 range — every 127.x.y.z address is loopback, not just 127.0.0.1,
+ * so a server on 127.0.0.2 is still only reachable from this machine.
+ * The host comes from the URL parser, so IPv4 is already in canonical
+ * dotted-quad form; the octet check is belt-and-braces against a raw
+ * string ever reaching here.
+ */
+function isLoopback(host: string): boolean {
+  if (host === "localhost" || host === "::1") return true;
+  const m = /^127\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
+  if (!m) return false;
+  return m.slice(1).every((o) => Number(o) <= 255);
+}
 
 /* ------------------------------------------------------------------ */
 /* transport checks                                                    */
@@ -227,7 +240,7 @@ const plaintextHttpCheck: Check = {
     }
     if (proto !== "http:") return [];
     const host = hostOf(server.url);
-    if (LOOPBACK.has(host)) {
+    if (isLoopback(host)) {
       return [
         finding(
           "plaintext-http",
