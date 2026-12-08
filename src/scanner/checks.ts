@@ -181,6 +181,14 @@ const LOOPBACK = new Set(["localhost", "127.0.0.1", "::1"]);
 /* transport checks                                                    */
 /* ------------------------------------------------------------------ */
 
+/** Header names that carry an API key instead of an Authorization value. */
+const API_KEY_HEADERS = new Set([
+  "x-api-key",
+  "api-key",
+  "x-auth-token",
+  "x-access-token",
+]);
+
 const noAuthCheck: Check = {
   id: "no-auth",
   title: "Remote server without authentication",
@@ -188,9 +196,16 @@ const noAuthCheck: Check = {
   run(server) {
     if (server.transport === "stdio" || !server.url) return [];
     const headers = server.headers ?? {};
-    const hasAuthHeader = Object.keys(headers).some(
-      (k) => k.toLowerCase() === "authorization"
-    );
+    // Authorization is not the only credential header: plenty of MCP
+    // servers authenticate with an API-key header instead, and flagging
+    // those as unauthenticated is a false high. The API-key spellings
+    // must carry a non-blank value — an empty header authenticates
+    // nobody. (Authorization keeps its presence-only rule here.)
+    const hasAuthHeader = Object.entries(headers).some(([k, v]) => {
+      const name = k.toLowerCase();
+      if (name === "authorization") return true;
+      return API_KEY_HEADERS.has(name) && String(v).trim() !== "";
+    });
     // A credential in the query string is auth, of a bad kind —
     // url-query-credentials flags it, so no-auth stays silent instead
     // of double-flagging. (urlQueryCredentials is safe on malformed
@@ -205,7 +220,7 @@ const noAuthCheck: Check = {
         "Remote server without authentication",
         "high",
         server.name,
-        `Remote MCP server has no Authorization header or URL token — anyone who can reach it can invoke its tools.`,
+        `Remote MCP server has no Authorization or API-key header or URL token — anyone who can reach it can invoke its tools.`,
         `url: ${redactUrlCredentials(server.url)}`,
         "Put the server behind OAuth 2.0/OIDC or add an Authorization header. Never commit bearer tokens in the URL — reference them from the environment."
       ),

@@ -159,7 +159,7 @@ not what should happen.
 
 | Check ID | Severity | What it flags |
 |---|---|---|
-| `no-auth` | high | Remote (HTTP/SSE) server with no `Authorization` header or token |
+| `no-auth` | high | Remote (HTTP/SSE) server with no `Authorization` or API-key header or token |
 | `plaintext-http` | high | Remote URL over `http://` instead of `https://` |
 | `wildcard-bind` | medium | Server URL bound to `0.0.0.0` (exposed to the local network) |
 | `url-credentials` | high | Credentials embedded in the server URL's userinfo (redacted in all output) |
