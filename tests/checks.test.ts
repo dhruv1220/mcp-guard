@@ -326,6 +326,44 @@ describe("hardcoded-secret", () => {
     expect(inline).toHaveLength(1);
     expect(JSON.stringify(inline[0])).not.toContain("xoxb-111111111111");
   });
+  it("flags classic OpenAI, Stripe, Google, npm, and JWT secrets under innocuous names", async () => {
+    // None of these env names trip the sensitive-name heuristic, so the
+    // pattern itself has to catch each value.
+    const cases: [string, string][] = [
+      ["OPENAI_KEY", "sk-" + "a".repeat(48)],
+      ["PAYMENTS", "sk_live_" + "b".repeat(24)],
+      ["WEBHOOK", "whsec_" + "c".repeat(24)],
+      ["MAPS", "AIza" + "d".repeat(35)],
+      ["REGISTRY", "npm_" + "e".repeat(36)],
+      [
+        "SESSION",
+        "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+      ],
+    ];
+    for (const [name, secret] of cases) {
+      const findings = (await run(
+        "hardcoded-secret",
+        stdio({ env: { [name]: secret } })
+      )) as any[];
+      expect(findings, name).toHaveLength(1);
+      expect(JSON.stringify(findings[0])).not.toContain(secret);
+    }
+  });
+  it("ignores short lookalikes of the new patterns", async () => {
+    const findings = (await run(
+      "hardcoded-secret",
+      stdio({
+        env: {
+          A: "sk-short",
+          B: "sk_live_short",
+          C: "AIzaShort",
+          D: "npm_short",
+          E: "eyJhbGciOiJIUzI1NiJ9",
+        },
+      })
+    )) as any[];
+    expect(findings).toHaveLength(0);
+  });
   it("ignores benign args, flags, and placeholders", async () => {
     const findings = (await run(
       "hardcoded-secret",
