@@ -26,14 +26,24 @@ export interface AuditRecord {
   budgetTrip?: string;
 }
 
+// Keep in parity with the scanner's SECRET_PATTERNS: anything
+// `mcpguard scan` flags in a config must also be redacted when it
+// shows up in a tool call, or the audit log becomes the leak.
 const SECRET_VALUE = new RegExp(
   [
-    "sk-(live|test)-[A-Za-z0-9]{16,}",
-    "xox[bap]-[A-Za-z0-9-]{8,}",
-    "ghp_[A-Za-z0-9]{16,}",
-    "gho_[A-Za-z0-9]{16,}",
+    // Stripe keys use underscores (sk_live_…); a hyphenated pattern
+    // here previously matched nothing Stripe actually issues.
+    "[rs]k_(live|test)_[A-Za-z0-9]{16,}",
+    "whsec_[A-Za-z0-9]{16,}",
+    "sk-(ant|proj)-[A-Za-z0-9-_]{16,}",
+    "sk-[A-Za-z0-9]{32,}",
+    "xox[baprs]-[A-Za-z0-9-]{8,}",
+    "(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{16,}",
+    "github_pat_[A-Za-z0-9_]{20,}",
     "AKIA[0-9A-Z]{16}",
     "AIza[0-9A-Za-z_-]{16,}",
+    "npm_[A-Za-z0-9]{36}",
+    "eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}",
     "-----BEGIN [A-Z ]*PRIVATE KEY-----",
     "(api[_-]?key|secret|token|password)\\s*[:=]\\s*\\S{8,}",
   ].join("|"),

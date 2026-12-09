@@ -18,11 +18,30 @@ describe("redactArgsForLog", () => {
 
   it("redacts values that look like secrets", () => {
     const out = redactArgsForLog(
-      { key: "sk-live-abcdefghijklmnop", normal: "hello" },
+      { key: "sk_live_abcdefghijklmnop", normal: "hello" },
       []
     );
     expect(out.key).toBe("[redacted]");
     expect(out.normal).toBe("hello");
+  });
+
+  it("redacts issuer-shaped secrets under innocuous keys", () => {
+    // Real Stripe keys use underscores (sk_live_…), not hyphens; the
+    // same shapes the scanner flags must never reach the audit log.
+    const secrets = [
+      "sk_live_" + "b".repeat(24),
+      "whsec_" + "c".repeat(24),
+      "sk-ant-" + "a".repeat(32),
+      "sk-" + "a".repeat(48),
+      "github_pat_" + "d".repeat(24),
+      "npm_" + "e".repeat(36),
+      "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U",
+    ];
+    for (const secret of secrets) {
+      const out = redactArgsForLog({ value: secret, normal: "hello" }, []);
+      expect(out.value, secret.slice(0, 12)).toBe("[redacted]");
+      expect(out.normal).toBe("hello");
+    }
   });
 
   it("redacts nested secrets", () => {
