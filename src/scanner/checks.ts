@@ -426,24 +426,39 @@ const ENCODED_PWSH_RE = /\bpowershell\b.*-(e|ec|en|enc|encodedcommand)\b/i;
 
 function parsePackageRunner(
   server: McpServerDef
-): { runner: string; pkg: string; pinned: boolean; autoInstall: boolean } | null {
+): { runner: string; pkg: string; pinned: boolean; autoInstall: boolean; prefix: string } | null {
   const cmd = (server.command ?? "").trim();
   const args = server.args ?? [];
-  const m = /^(npx|pnpx|pnpm|bunx|uvx|uv)$/.exec(cmd.split(/[\\/]/).pop() ?? "");
+  const m = /^(npx|pnpx|pnpm|bunx|bun|uvx|uv|yarn)$/.exec(cmd.split(/[\\/]/).pop() ?? "");
   if (!m) return null;
   const runner = m[1] ?? "";
   if (!runner) return null;
-  // pnpm dlx / bunx need the subcommand skipped; uv tool run too
+  // pnpm dlx / yarn dlx / bun x need the subcommand skipped; uv tool run too.
+  // yarn and bun only auto-install through those subcommands — `yarn start`
+  // runs a package.json script and `bun server.js` runs a local file, so
+  // anything else is not a package-runner invocation at all.
   let rest = args;
-  if ((runner === "pnpm" || runner === "uv") && rest[0] === "dlx") rest = rest.slice(1);
-  if (runner === "uv" && rest[0] === "tool" && rest[1] === "run") rest = rest.slice(2);
+  let prefix = runner;
+  if ((runner === "pnpm" || runner === "uv" || runner === "yarn") && rest[0] === "dlx") {
+    rest = rest.slice(1);
+    prefix = `${runner} dlx`;
+  } else if (runner === "bun" && rest[0] === "x") {
+    rest = rest.slice(1);
+    prefix = "bun x";
+  } else if (runner === "yarn" || runner === "bun") {
+    return null;
+  }
+  if (runner === "uv" && rest[0] === "tool" && rest[1] === "run") {
+    rest = rest.slice(2);
+    prefix = "uv tool run";
+  }
   const noYes = rest.includes("-y") || rest.includes("--yes");
   const pkg = rest.find((a) => !a.startsWith("-")) ?? "";
   if (!pkg) return null;
   // Pinned only when an explicit version is present; anything else
   // auto-resolves to latest on every agent start.
   const pinned = stripVersion(pkg) !== pkg;
-  return { runner, pkg, pinned, autoInstall: noYes };
+  return { runner, pkg, pinned, autoInstall: noYes, prefix };
 }
 
 const riskyStdioCommandCheck: Check = {
@@ -507,8 +522,8 @@ const riskyStdioCommandCheck: Check = {
           "Risky stdio command",
           "medium",
           server.name,
-          `Unpinned auto-install: \`${server.command} -y ${pkg.pkg}\` fetches the latest package on every start — a supply-chain compromise or breaking release hits you silently.`,
-          `command: ${server.command} -y ${pkg.pkg}`,
+          `Unpinned auto-install: \`${pkg.prefix}${pkg.autoInstall ? " -y" : ""} ${pkg.pkg}\` fetches the latest package on every start — a supply-chain compromise or breaking release hits you silently.`,
+          `command: ${pkg.prefix}${pkg.autoInstall ? " -y" : ""} ${pkg.pkg}`,
           `Pin a version (${pkg.pkg}@x.y.z) and verify the publisher before first use.`
         )
       );
@@ -566,7 +581,7 @@ const npmSupplyChainCheck: Check = {
   async run(server, ctx) {
     if (ctx.offline || server.transport !== "stdio") return [];
     const pkg = parsePackageRunner(server);
-    if (!pkg || !["npx", "pnpm", "bunx", "uvx"].includes(pkg.runner)) return [];
+    if (!pkg || !["npx", "pnpm", "bunx", "bun", "uvx", "yarn"].includes(pkg.runner)) return [];
     const name = stripVersion(pkg.pkg);
     const info = await npmPackageAge(name);
     if (!info.ok) {
