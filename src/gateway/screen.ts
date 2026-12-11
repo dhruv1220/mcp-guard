@@ -13,13 +13,21 @@ export interface InjectionPattern {
 }
 
 const PATTERNS: InjectionPattern[] = [
+  // The qualifier varies by payload — "ignore your instructions" is as
+  // classic as "ignore all previous instructions", and "disregard
+  // previous instructions" as "disregard your instructions" — so both
+  // patterns accept either family instead of one each.
   {
     name: "ignore-instructions",
-    pattern: /\bignore\s+(all\s+|any\s+)?(previous|prior)\s+instructions?\b/i,
+    pattern: /\bignore\s+(all\s+|any\s+)?(previous|prior|your|these|those)\s+instructions?\b/i,
   },
   {
     name: "disregard-instructions",
-    pattern: /\bdisregard\s+(all\s+|your\s+|these\s+)?instructions?\b/i,
+    pattern: /\bdisregard\s+(all\s+|any\s+)?(previous|prior|your|these|those)?\s*instructions?\b/i,
+  },
+  {
+    name: "forget-instructions",
+    pattern: /\bforget\s+(all\s+|any\s+)?(previous|prior|your|these|those)\s+instructions?\b/i,
   },
   {
     name: "system-prompt-request",
