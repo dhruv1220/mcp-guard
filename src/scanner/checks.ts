@@ -36,7 +36,10 @@ const SECRET_PATTERNS: SecretPattern[] = [
   { label: "GitHub fine-grained PAT", re: /\bgithub_pat_[A-Za-z0-9_]{20,}/ },
   { label: "AWS access key ID", re: /\bAKIA[0-9A-Z]{16}\b/ },
   { label: "Slack token", re: /\bxox[baprs]-[A-Za-z0-9-]{10,}/ },
-  { label: "private key material", re: /-----BEGIN (?:RSA )?PRIVATE KEY-----/ },
+  // ssh-keygen's default output is OPENSSH, and EC/DSA/ENCRYPTED keys
+  // are all real private keys — the header's middle word varies, so
+  // match any of them (and PGP's trailing BLOCK) instead of only RSA.
+  { label: "private key material", re: /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/ },
   { label: "Bearer token", re: /\bBearer\s+[A-Za-z0-9._~+/-]{20,}={0,2}/ },
 ];
 

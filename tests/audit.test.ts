@@ -25,6 +25,15 @@ describe("redactArgsForLog", () => {
     expect(out.normal).toBe("hello");
   });
 
+  it("redacts a PGP private key passed as an argument", () => {
+    const out = redactArgsForLog(
+      { key: "-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQdGBFZxyz", other: "hello" },
+      []
+    );
+    expect(out.key).toBe("[redacted]");
+    expect(out.other).toBe("hello");
+  });
+
   it("redacts nested secrets", () => {
     const out = redactArgsForLog({ nested: { password: "hunter2-hunter2" } }, []);
     expect(out.nested).toEqual({ password: "[redacted]" });

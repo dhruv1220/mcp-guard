@@ -326,6 +326,42 @@ describe("hardcoded-secret", () => {
     expect(inline).toHaveLength(1);
     expect(JSON.stringify(inline[0])).not.toContain("xoxb-111111111111");
   });
+  it("flags every private-key type under innocuous names, not just RSA", async () => {
+    // ssh-keygen's default output is OPENSSH, and EC/DSA/ENCRYPTED/PGP
+    // keys are all real private keys — none of these env names trips
+    // the sensitive-name heuristic, so the pattern itself has to catch
+    // each value. RSA and bare PKCS#8 stay covered too.
+    const cases: [string, string][] = [
+      ["DEPLOY_KEY", "-----BEGIN OPENSSH PRIVATE KEY-----"],
+      ["SSH_KEY", "-----BEGIN EC PRIVATE KEY-----"],
+      ["GIT_KEY", "-----BEGIN ENCRYPTED PRIVATE KEY-----"],
+      ["MISC", "-----BEGIN DSA PRIVATE KEY-----"],
+      ["BACKUP", "-----BEGIN PGP PRIVATE KEY BLOCK-----"],
+      ["KEYFILE", "-----BEGIN RSA PRIVATE KEY-----"],
+      ["KEYFILE2", "-----BEGIN PRIVATE KEY-----"],
+    ];
+    for (const [name, header] of cases) {
+      const body = "QUJD".repeat(16);
+      const findings = (await run(
+        "hardcoded-secret",
+        stdio({ env: { [name]: `${header}\n${body}\n-----END` } })
+      )) as any[];
+      expect(findings, name).toHaveLength(1);
+      expect(JSON.stringify(findings[0])).not.toContain(body);
+    }
+  });
+  it("does not flag certificates or public keys as private-key material", async () => {
+    const findings = (await run(
+      "hardcoded-secret",
+      stdio({
+        env: {
+          CERT: `-----BEGIN CERTIFICATE-----\n${"QUJD".repeat(16)}`,
+          PUB: `-----BEGIN PUBLIC KEY-----\n${"QUJD".repeat(16)}`,
+        },
+      })
+    )) as any[];
+    expect(findings).toHaveLength(0);
+  });
   it("ignores benign args, flags, and placeholders", async () => {
     const findings = (await run(
       "hardcoded-secret",

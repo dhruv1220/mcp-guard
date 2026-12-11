@@ -34,7 +34,7 @@ const SECRET_VALUE = new RegExp(
     "gho_[A-Za-z0-9]{16,}",
     "AKIA[0-9A-Z]{16}",
     "AIza[0-9A-Za-z_-]{16,}",
-    "-----BEGIN [A-Z ]*PRIVATE KEY-----",
+    "-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----",
     "(api[_-]?key|secret|token|password)\\s*[:=]\\s*\\S{8,}",
   ].join("|"),
   // Case-insensitive: the key-name heuristic ("api_key", "SECRET", ...) needs it.
