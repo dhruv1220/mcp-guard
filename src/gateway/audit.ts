@@ -58,6 +58,40 @@ function looksSecret(value: string): boolean {
   return SECRET_VALUE.test(value);
 }
 
+/**
+ * Redact one argument value. Arrays map element-wise so they stay
+ * arrays in the log — the old code fed them through the object path,
+ * which collapsed `["a", "b"]` into `{"0": "a", "1": "b"}`.
+ */
+function redactValue(value: unknown, redactKeys: string[]): unknown {
+  if (typeof value === "string") {
+    if (looksSecret(value)) return "[redacted]";
+    // A plain string can still carry credentials inside a URL
+    // (userinfo or a sensitive query param). Redact those in place;
+    // clean URLs and plain text pass through byte-identical. This is
+    // the same redactor the approval prompt displays, so the operator
+    // never sees a credential on the terminal either.
+    return redactUrlsInText(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => {
+      try {
+        return redactValue(item, redactKeys);
+      } catch {
+        return "[unserializable]";
+      }
+    });
+  }
+  if (value !== null && typeof value === "object") {
+    try {
+      return redactArgsForLog(value as Record<string, unknown>, redactKeys);
+    } catch {
+      return "[unserializable]";
+    }
+  }
+  return value;
+}
+
 /** Redact sensitive argument values; never throws. */
 export function redactArgsForLog(
   args: Record<string, unknown>,
@@ -67,23 +101,8 @@ export function redactArgsForLog(
   for (const [k, v] of Object.entries(args)) {
     if (redactKeys.includes(k) || SENSITIVE_KEY.test(k)) {
       out[k] = "[redacted]";
-    } else if (typeof v === "string" && looksSecret(v)) {
-      out[k] = "[redacted]";
-    } else if (typeof v === "string") {
-      // A plain string can still carry credentials inside a URL
-      // (userinfo or a sensitive query param). Redact those in place;
-      // clean URLs and plain text pass through byte-identical. This is
-      // the same redactor the approval prompt displays, so the operator
-      // never sees a credential on the terminal either.
-      out[k] = redactUrlsInText(v);
-    } else if (v !== null && typeof v === "object") {
-      try {
-        out[k] = redactArgsForLog(v as Record<string, unknown>, redactKeys);
-      } catch {
-        out[k] = "[unserializable]";
-      }
     } else {
-      out[k] = v;
+      out[k] = redactValue(v, redactKeys);
     }
   }
   return out;

@@ -49,6 +49,25 @@ describe("redactArgsForLog", () => {
     expect(out.nested).toEqual({ password: "[redacted]" });
   });
 
+  it("keeps arrays as arrays, redacting secrets inside them", () => {
+    const out = redactArgsForLog(
+      { items: ["alpha", "beta"], keys: ["sk-live-abcdefghijklmnop", "hello"] },
+      []
+    );
+    expect(out.items).toEqual(["alpha", "beta"]);
+    expect(out.keys).toEqual(["[redacted]", "hello"]);
+  });
+
+  it("keeps arrays nested inside objects intact", () => {
+    const out = redactArgsForLog(
+      { nested: { tags: ["a", "b"], deep: [{ password: "hunter2-hunter2" }] } },
+      []
+    );
+    expect(out).toEqual({
+      nested: { tags: ["a", "b"], deep: [{ password: "[redacted]" }] },
+    });
+  });
+
   it("redacts credentialed URLs inside string values", () => {
     const out = redactArgsForLog(
       { url: "https://admin:s3cret@internal/mcp", other: "https://example.com/x" },
