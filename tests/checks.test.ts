@@ -115,6 +115,23 @@ describe("plaintext-http", () => {
       expect(findings[0].severity).toBe("info");
     }
   });
+  it("downgrades any 127/8 loopback address to info", async () => {
+    for (const host of ["127.0.0.2", "127.1.2.3", "127.255.255.255"]) {
+      const findings = (await run(
+        "plaintext-http",
+        remote({ url: `http://${host}:8080/mcp` })
+      )) as any[];
+      expect(findings).toHaveLength(1);
+      expect(findings[0].severity).toBe("info");
+    }
+  });
+  it("keeps 128.0.0.1 high — only 127/8 is loopback", async () => {
+    const findings = (await run(
+      "plaintext-http",
+      remote({ url: "http://128.0.0.1:8080/mcp" })
+    )) as any[];
+    expect(findings[0].severity).toBe("high");
+  });
   it("passes https", async () => {
     expect((await run("plaintext-http", remote())) as any[]).toHaveLength(0);
   });
