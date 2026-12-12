@@ -87,6 +87,25 @@ describe("no-auth", () => {
     )) as any[];
     expect(good).toHaveLength(0);
   });
+  it("passes when an API-key header carries a value (any case)", async () => {
+    for (const name of ["X-API-Key", "Api-Key", "X-Auth-Token", "x-access-token"]) {
+      const findings = (await run(
+        "no-auth",
+        remote({ headers: { [name]: "${API_KEY}" } })
+      )) as any[];
+      expect(findings).toHaveLength(0);
+    }
+  });
+  it("still flags a blank API-key header", async () => {
+    for (const value of ["", "   "]) {
+      const findings = (await run(
+        "no-auth",
+        remote({ headers: { "X-API-Key": value } })
+      )) as any[];
+      expect(findings).toHaveLength(1);
+      expect(findings[0].severity).toBe("high");
+    }
+  });
   it("ignores stdio servers", async () => {
     expect((await run("no-auth", stdio())) as any[]).toHaveLength(0);
   });
