@@ -25,6 +25,15 @@ describe("redactArgsForLog", () => {
     expect(out.normal).toBe("hello");
   });
 
+  it("redacts a PGP private key passed as an argument", () => {
+    const out = redactArgsForLog(
+      { key: "-----BEGIN PGP PRIVATE KEY BLOCK-----\nlQdGBFZxyz", other: "hello" },
+      []
+    );
+    expect(out.key).toBe("[redacted]");
+    expect(out.other).toBe("hello");
+  });
+
   it("redacts issuer-shaped secrets under innocuous keys", () => {
     // Real Stripe keys use underscores (sk_live_…), not hyphens; the
     // same shapes the scanner flags must never reach the audit log.
