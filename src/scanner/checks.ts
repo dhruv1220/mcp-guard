@@ -424,6 +424,88 @@ const hardcodedSecretCheck: Check = {
 const PIPE_TO_SHELL_RE = /\b(curl|wget)\b[^|]*\|\s*(sh|bash|zsh)\b/;
 const ENCODED_PWSH_RE = /\bpowershell\b.*-(e|ec|en|enc|encodedcommand)\b/i;
 
+/**
+ * Interpreters whose "run this string as code" flag turns a config entry
+ * into inline code execution. The code lives in the config, not in a
+ * script file anyone reviews, so a tampered config executes unseen code
+ * every time the agent starts. PowerShell's `-e` is deliberately absent:
+ * there it means `-EncodedCommand`, which the encoded-PowerShell check
+ * already owns. `deno eval` is a subcommand, not a flag — see below.
+ */
+const INLINE_CODE_FLAGS: Record<string, string[]> = {
+  node: ["-e", "--eval"],
+  nodejs: ["-e", "--eval"],
+  deno: ["-e", "--eval"],
+  bun: ["-e", "--eval"],
+  python: ["-c"],
+  python2: ["-c"],
+  python3: ["-c"],
+  ruby: ["-e"],
+  perl: ["-e"],
+  php: ["-r"],
+  rscript: ["-e"],
+  bash: ["-c"],
+  sh: ["-c"],
+  zsh: ["-c"],
+  dash: ["-c"],
+  fish: ["-c"],
+  osascript: ["-e"],
+};
+
+/** Case-insensitive inline-code flags (Windows shells). */
+const INLINE_CODE_FLAGS_CI: Record<string, string[]> = {
+  powershell: ["-command", "-c"],
+  pwsh: ["-command", "-c"],
+  cmd: ["/c", "/k"],
+};
+
+/** Basename of the server command, lowercased, without a .exe suffix. */
+function commandBasename(server: McpServerDef): string {
+  return (
+    (server.command ?? "")
+      .split(/[\\/]/)
+      .pop()
+      ?.replace(/\.exe$/i, "")
+      .toLowerCase() ?? ""
+  );
+}
+
+/**
+ * The inline-code flag a stdio server passes to an interpreter, if any —
+ * e.g. `node -e`, `python3 -c`, `powershell -Command`, `cmd /c`.
+ * Returns `{ bin, flag }` for the finding's message, or null.
+ */
+function inlineCodeFlag(server: McpServerDef): { bin: string; flag: string } | null {
+  const bin = commandBasename(server);
+  if (!bin) return null;
+  const args = server.args ?? [];
+  const flags = INLINE_CODE_FLAGS[bin];
+  if (flags) {
+    for (const raw of args) {
+      const arg = String(raw);
+      for (const f of flags) {
+        if (arg === f || arg.startsWith(`${f}=`)) return { bin, flag: f };
+      }
+    }
+  }
+  const ciFlags = INLINE_CODE_FLAGS_CI[bin];
+  if (ciFlags) {
+    for (const raw of args) {
+      const arg = String(raw).toLowerCase();
+      for (const f of ciFlags) {
+        if (arg === f || arg.startsWith(`${f}=`)) return { bin, flag: f };
+      }
+    }
+  }
+  // `deno eval "..."` runs inline code with no dash flag at all.
+  if (bin === "deno") {
+    const first = args.find((a) => !String(a).startsWith("-"));
+    if (first !== undefined && String(first).toLowerCase() === "eval")
+      return { bin, flag: "eval" };
+  }
+  return null;
+}
+
 function parsePackageRunner(
   server: McpServerDef
 ): { runner: string; pkg: string; pinned: boolean; autoInstall: boolean } | null {
@@ -460,7 +542,8 @@ const riskyStdioCommandCheck: Check = {
       [server.command ?? "", ...(server.args ?? [])].join(" ")
     );
 
-    if (PIPE_TO_SHELL_RE.test(cmdline)) {
+    const pipeToShell = PIPE_TO_SHELL_RE.test(cmdline);
+    if (pipeToShell) {
       out.push(
         finding(
           "risky-stdio-command",
@@ -498,6 +581,27 @@ const riskyStdioCommandCheck: Check = {
           "Replace with a readable script checked into version control."
         )
       );
+    }
+    // Inline code execution (`node -e`, `python -c`, `bash -c`,
+    // `powershell -Command`, ...): the code is the config, so it runs
+    // unseen on every agent start and never passes a code review of the
+    // server's script files. Skipped when the pipe finding already covers
+    // the same command — critical subsumes high, one finding per risk.
+    if (!pipeToShell) {
+      const inline = inlineCodeFlag(server);
+      if (inline) {
+        out.push(
+          finding(
+            "risky-stdio-command",
+            "Risky stdio command",
+            "high",
+            server.name,
+            `Runs inline code at agent start (\`${inline.bin} ${inline.flag} …\`) — the code lives in this config, not in a script file anyone reviews, so a tampered config executes unseen code on every start.`,
+            `command: ${cmdline.slice(0, 160)}`,
+            "Move the code into a script file checked into version control and run that instead; keep configs to commands and file paths."
+          )
+        );
+      }
     }
     const pkg = parsePackageRunner(server);
     if (pkg && !pkg.pinned) {
