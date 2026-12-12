@@ -536,6 +536,43 @@ describe("risky-stdio-command", () => {
       expect(findings.filter((f: any) => /Unpinned/.test(f.message))).toHaveLength(0);
     }
   });
+  it("flags unpinned yarn dlx and bun x, passes pinned", async () => {
+    // Both install from the npm registry on every start, same as npx —
+    // but only through their auto-install subcommands.
+    for (const [command, args, pinnedArgs] of [
+      ["yarn", ["dlx", "some-pkg"], ["dlx", "some-pkg@1.2.3"]],
+      ["bun", ["x", "some-pkg"], ["x", "some-pkg@1.2.3"]],
+    ] as [string, string[], string[]][]) {
+      const bad = (await run(
+        "risky-stdio-command",
+        stdio({ command, args })
+      )) as any[];
+      const unpinned = bad.filter((f: any) => /Unpinned/.test(f.message));
+      expect(unpinned, command).toHaveLength(1);
+      expect(unpinned[0].severity).toBe("medium");
+      const good = (await run(
+        "risky-stdio-command",
+        stdio({ command, args: pinnedArgs })
+      )) as any[];
+      expect(good.filter((f: any) => /Unpinned/.test(f.message)), command).toHaveLength(0);
+    }
+  });
+  it("does not flag yarn/bun invocations that are not auto-installs", async () => {
+    // `yarn start` runs a package.json script; `bun server.js` runs a
+    // local file — neither fetches a package, so neither is unpinned.
+    for (const [command, args] of [
+      ["yarn", ["start"]],
+      ["yarn", ["run", "server"]],
+      ["bun", ["server.js"]],
+      ["bun", ["run", "start"]],
+    ] as [string, string[]][]) {
+      const findings = (await run(
+        "risky-stdio-command",
+        stdio({ command, args })
+      )) as any[];
+      expect(findings.filter((f: any) => /Unpinned/.test(f.message)), command).toHaveLength(0);
+    }
+  });
   it("flags inline code execution as high across interpreters", async () => {
     const cases: [string, string[]][] = [
       ["node", ["-e", "console.log(1)"]],
@@ -676,6 +713,18 @@ describe("npm-supply-chain", () => {
     expect(findings[0].severity).toBe("medium");
     expect(findings[0].evidence).toBe("package: request@2.88.2 (deprecated)");
     expect(findings[0].message).toContain("request has been deprecated");
+  });
+
+  it("applies to yarn dlx and bun x too", async () => {
+    stubFetch(packument());
+    for (const [command, args] of [
+      ["yarn", ["dlx", "request@2.88.2"]],
+      ["bun", ["x", "request@2.88.2"]],
+    ] as [string, string[]][]) {
+      const findings = (await runOnline(stdio({ command, args }))) as any[];
+      expect(findings, command).toHaveLength(1);
+      expect(findings[0].checkId).toBe("npm-supply-chain");
+    }
   });
 
   it("passes a maintained old package", async () => {
