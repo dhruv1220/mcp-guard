@@ -247,6 +247,25 @@ describe("url-query-credentials", () => {
       )) as any[]
     ).toHaveLength(0);
   });
+  it("flags password and passwd params like any other credential", async () => {
+    for (const param of ["password", "passwd", "PASSWORD"]) {
+      const findings = (await run(
+        "url-query-credentials",
+        remote({ url: `https://example.com/mcp?${param}=hunter2` })
+      )) as any[];
+      expect(findings).toHaveLength(1);
+      expect(findings[0].severity).toBe("high");
+      expect(JSON.stringify(findings[0])).not.toContain("hunter2");
+    }
+    // A password in the query is auth of a bad kind, so no-auth stays
+    // silent instead of double-flagging — same as api_key and token.
+    expect(
+      (await run(
+        "no-auth",
+        remote({ url: "https://example.com/mcp?password=hunter2" })
+      )) as any[]
+    ).toHaveLength(0);
+  });
   it("never leaks the query credential anywhere in a full offline scan", async () => {
     const token = "sk-ant-" + "A".repeat(32);
     const report = await runChecks(

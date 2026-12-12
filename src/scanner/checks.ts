@@ -104,6 +104,8 @@ const CREDENTIAL_QUERY_PARAMS = new Set([
   "apikey",
   "token",
   "secret",
+  "password",
+  "passwd",
 ]);
 
 /**
