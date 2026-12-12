@@ -38,6 +38,19 @@ const SECRET_PATTERNS: SecretPattern[] = [
   { label: "Slack token", re: /\bxox[baprs]-[A-Za-z0-9-]{10,}/ },
   { label: "private key material", re: /-----BEGIN (?:RSA )?PRIVATE KEY-----/ },
   { label: "Bearer token", re: /\bBearer\s+[A-Za-z0-9._~+/-]{20,}={0,2}/ },
+  // Classic OpenAI keys predate the sk-proj-/sk-ant- prefixes above and
+  // are still live in plenty of configs; 32+ chars keeps lookalikes out.
+  { label: "OpenAI-style API key", re: /\bsk-[A-Za-z0-9]{32,}\b/ },
+  { label: "Stripe secret key", re: /\b[rs]k_(?:live|test)_[A-Za-z0-9]{16,}\b/ },
+  { label: "Stripe webhook secret", re: /\bwhsec_[A-Za-z0-9]{16,}\b/ },
+  { label: "Google API key", re: /\bAIza[0-9A-Za-z_-]{32,}/ },
+  { label: "npm access token", re: /\bnpm_[A-Za-z0-9]{36}\b/ },
+  // A JWT is a bearer credential wherever it sits; three base64url
+  // segments starting with the encoded `{"` header marker.
+  {
+    label: "JSON Web Token",
+    re: /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/,
+  },
 ];
 
 const SENSITIVE_KEY_RE = /token|secret|passwd|password|api[_-]?key|auth|private/i;
