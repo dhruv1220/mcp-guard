@@ -68,6 +68,25 @@ describe("no-auth", () => {
     )) as any[];
     expect(findings).toHaveLength(0);
   });
+  it("flags an empty or blank Authorization header as no auth", async () => {
+    // A header with no value authenticates nothing — the key's mere
+    // presence must not silence the check.
+    for (const value of ["", "   "]) {
+      const findings = (await run(
+        "no-auth",
+        remote({ headers: { Authorization: value } })
+      )) as any[];
+      expect(findings).toHaveLength(1);
+      expect(findings[0].severity).toBe("high");
+    }
+    // An environment reference still counts: it resolves to a real
+    // token at runtime.
+    const good = (await run(
+      "no-auth",
+      remote({ headers: { Authorization: "Bearer ${TOKEN}" } })
+    )) as any[];
+    expect(good).toHaveLength(0);
+  });
   it("ignores stdio servers", async () => {
     expect((await run("no-auth", stdio())) as any[]).toHaveLength(0);
   });

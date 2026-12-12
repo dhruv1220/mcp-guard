@@ -195,9 +195,13 @@ const noAuthCheck: Check = {
   run(server) {
     if (server.transport === "stdio" || !server.url) return [];
     const headers = server.headers ?? {};
-    const hasAuthHeader = Object.keys(headers).some(
-      (k) => k.toLowerCase() === "authorization"
+    // An Authorization header with an empty value authenticates
+    // nothing — only a non-blank value counts as auth.
+    const authEntry = Object.entries(headers).find(
+      ([k]) => k.toLowerCase() === "authorization"
     );
+    const hasAuthHeader =
+      authEntry !== undefined && String(authEntry[1] ?? "").trim() !== "";
     // A credential in the query string is auth, of a bad kind —
     // url-query-credentials flags it, so no-auth stays silent instead
     // of double-flagging. (urlQueryCredentials is safe on malformed
