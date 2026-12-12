@@ -50,8 +50,11 @@ describe("redactArgsForLog", () => {
   });
 
   it("keeps arrays as arrays, redacting secrets inside them", () => {
+    // Real Stripe keys use underscores (sk_live_…), not hyphens —
+    // the hyphenated form matches no secret pattern and (correctly)
+    // passes through unchanged.
     const out = redactArgsForLog(
-      { items: ["alpha", "beta"], keys: ["sk-live-abcdefghijklmnop", "hello"] },
+      { items: ["alpha", "beta"], keys: ["sk_live_abcdefghijklmnop", "hello"] },
       []
     );
     expect(out.items).toEqual(["alpha", "beta"]);
