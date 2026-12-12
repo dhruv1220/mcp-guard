@@ -56,6 +56,38 @@ describe("loadPolicy", () => {
     ).toThrow(PolicyError);
   });
 
+  it("rejects a typo'd per-server defaultAction instead of failing open", () => {
+    // "block" reads as deny to a human; unvalidated it fell through
+    // decide() and allowed every unlisted tool on the server.
+    const typo = {
+      version: 1,
+      defaultAction: "deny",
+      servers: { files: { defaultAction: "block" } },
+    };
+    expect(() => loadPolicy(tmpPolicy(JSON.stringify(typo)))).toThrow(PolicyError);
+    expect(() => loadPolicy(tmpPolicy(JSON.stringify(typo)))).toThrow(
+      /servers\.files\.defaultAction/
+    );
+  });
+
+  it("rejects typo'd tool actions at load, string and rule forms", () => {
+    for (const entry of ["alow", { action: "alow" }, null, 42]) {
+      const typo = {
+        version: 1,
+        defaultAction: "deny",
+        servers: { files: { tools: { read_file: entry } } },
+      };
+      expect(() => loadPolicy(tmpPolicy(JSON.stringify(typo)))).toThrow(PolicyError);
+    }
+  });
+
+  it("rejects non-object servers/tools shapes", () => {
+    for (const servers of [[], { files: "deny" }, { files: { tools: [] } }]) {
+      const bad = { version: 1, defaultAction: "deny", servers };
+      expect(() => loadPolicy(tmpPolicy(JSON.stringify(bad)))).toThrow(PolicyError);
+    }
+  });
+
   it("accepts valid budgets and rejects bad ones", () => {
     const withBudgets = tmpPolicy(
       JSON.stringify({ ...base, budgets: { maxCalls: 10, maxResultBytes: 1024 } })
@@ -187,6 +219,27 @@ describe("decide", () => {
     const allow: GatewayPolicy = { version: 1, defaultAction: "allow" };
     expect(decide(allow, "unknown", "anything", {}).action).toBe("allow");
     expect(decide(base, "unknown", "anything", {}).action).toBe("deny");
+  });
+
+  it("fails closed on an unrecognised action in a hand-built policy", () => {
+    // Bypasses loadPolicy (cast): decide() must deny, never allow.
+    const typo = {
+      version: 1,
+      defaultAction: "deny",
+      servers: { files: { defaultAction: "block" } },
+    } as unknown as GatewayPolicy;
+    const d = decide(typo, "files", "delete_file", {});
+    expect(d.action).toBe("deny");
+    expect(d.reason).toContain("unrecognised");
+  });
+
+  it("fails closed (no throw) on a malformed tool entry", () => {
+    const bad = {
+      version: 1,
+      defaultAction: "allow",
+      servers: { s: { tools: { t: null } } },
+    } as unknown as GatewayPolicy;
+    expect(decide(bad, "s", "t", {}).action).toBe("deny");
   });
 
   it("honors the wildcard tool entry", () => {

@@ -136,10 +136,51 @@ export function loadPolicy(path: string): GatewayPolicy {
       }
     }
   }
-  if (p["servers"] !== undefined && (typeof p["servers"] !== "object" || p["servers"] === null)) {
+  if (p["servers"] !== undefined) validateServers(p["servers"], path);
+  return data as GatewayPolicy;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/**
+ * Validate every action named under `servers` at load time. An
+ * unrecognised action must never reach decide(): a typo'd per-server
+ * default ("block" for "deny") previously fell through decide()'s
+ * deny/approval checks and ALLOWED every unlisted tool — the policy
+ * failed open exactly where the operator meant to close it. A typo'd
+ * tool action likewise only surfaced as a throw mid-call. Reject the
+ * whole file up front, naming the offending server/tool.
+ */
+function validateServers(servers: unknown, path: string): void {
+  if (!isRecord(servers)) {
     throw new PolicyError(`servers must be an object: ${path}`);
   }
-  return data as GatewayPolicy;
+  for (const [serverName, server] of Object.entries(servers)) {
+    if (!isRecord(server)) {
+      throw new PolicyError(`servers.${serverName} must be an object: ${path}`);
+    }
+    if (server["defaultAction"] !== undefined) {
+      assertAction(server["defaultAction"], `servers.${serverName}.defaultAction`);
+    }
+    if (server["tools"] === undefined) continue;
+    if (!isRecord(server["tools"])) {
+      throw new PolicyError(`servers.${serverName}.tools must be an object: ${path}`);
+    }
+    for (const [toolName, entry] of Object.entries(server["tools"])) {
+      const where = `servers.${serverName}.tools.${toolName}`;
+      if (typeof entry === "string") {
+        assertAction(entry, where);
+      } else if (isRecord(entry)) {
+        assertAction(entry["action"], `${where}.action`);
+      } else {
+        throw new PolicyError(
+          `${where}: tool entry must be an action or a rule object: ${path}`
+        );
+      }
+    }
+  }
 }
 
 function normalizeEntry(entry: ToolPolicyEntry | undefined): ToolRule | undefined {
@@ -147,6 +188,9 @@ function normalizeEntry(entry: ToolPolicyEntry | undefined): ToolRule | undefine
   if (typeof entry === "string") {
     assertAction(entry, "tool entry");
     return { action: entry };
+  }
+  if (!isRecord(entry)) {
+    throw new PolicyError("tool entry must be an action or a rule object");
   }
   assertAction(entry.action, "tool entry");
   return entry;
@@ -199,15 +243,38 @@ export function decide(
   args: unknown
 ): Decision {
   const serverPolicy = policy.servers?.[server];
-  const entry = serverPolicy?.tools?.[tool] ?? serverPolicy?.tools?.["*"];
-  const rule = normalizeEntry(entry);
+  // Presence, not nullishness: an explicit null/malformed entry is a
+  // broken rule to fail closed on below, not an absent entry that
+  // falls back to the wildcard or the default.
+  const tools = serverPolicy?.tools;
+  const entry =
+    tools && tool in tools ? tools[tool] : tools && "*" in tools ? tools["*"] : undefined;
+  // Fail closed on a malformed rule: loadPolicy rejects these up
+  // front, but a programmatically built policy must not throw (or
+  // worse, allow) when the gateway asks about a call.
+  let rule: ToolRule | undefined;
+  try {
+    rule = normalizeEntry(entry);
+  } catch {
+    return {
+      action: "deny",
+      reason: `tool "${tool}" has an invalid policy entry (denied)`,
+      redactArgs: [],
+    };
+  }
   const action: PolicyAction =
     rule?.action ?? serverPolicy?.defaultAction ?? policy.defaultAction;
 
-  if (action === "deny") {
+  // Only an explicit "allow" allows. Any other value — a typo'd
+  // default that slipped past validation, a future action this build
+  // does not know — denies, never falls through to allow.
+  if (action !== "allow" && action !== "approval") {
     return {
       action: "deny",
-      reason: `tool "${tool}" is denied by policy`,
+      reason:
+        action === "deny"
+          ? `tool "${tool}" is denied by policy`
+          : `tool "${tool}" has an unrecognised policy action (denied)`,
       redactArgs: rule?.redactArgs ?? [],
     };
   }
