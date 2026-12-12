@@ -43,8 +43,26 @@ export function loadConfig(path: string): McpServerDef[] {
   return servers;
 }
 
+/** String-valued record (`env`/`headers`) from raw config, {} when absent. */
+function stringRecord(value: unknown): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = String(v);
+    }
+  }
+  return out;
+}
+
 function normalizeServer(name: string, raw: Record<string, unknown>): McpServerDef {
   const explicit = typeof raw["type"] === "string" ? raw["type"] : undefined;
+  // Carry env AND headers on both transports. Clients accept either
+  // block on either shape (env on a remote entry, headers on a stdio
+  // entry), and the hardcoded-secret check scans both — dropping the
+  // "wrong transport" block here made those secrets invisible to the
+  // scanner, a blind spot in exactly the file being audited.
+  const env = stringRecord(raw["env"]);
+  const headers = stringRecord(raw["headers"]);
 
   if (typeof raw["url"] === "string" || explicit === "http" || explicit === "sse" || explicit === "streamable") {
     const url = typeof raw["url"] === "string" ? raw["url"] : "";
@@ -56,26 +74,15 @@ function normalizeServer(name: string, raw: Record<string, unknown>): McpServerD
     } else if (/\/mcp(\?|$)/i.test(url)) {
       transport = "streamable";
     }
-    const headers: Record<string, string> = {};
-    if (raw["headers"] && typeof raw["headers"] === "object") {
-      for (const [k, v] of Object.entries(raw["headers"] as Record<string, unknown>)) {
-        headers[k] = String(v);
-      }
-    }
-    return { name, transport, url, headers };
+    return { name, transport, url, headers, env };
   }
 
-  const env: Record<string, string> = {};
-  if (raw["env"] && typeof raw["env"] === "object") {
-    for (const [k, v] of Object.entries(raw["env"] as Record<string, unknown>)) {
-      env[k] = String(v);
-    }
-  }
   return {
     name,
     transport: "stdio",
     command: typeof raw["command"] === "string" ? raw["command"] : "",
     args: Array.isArray(raw["args"]) ? raw["args"].map(String) : [],
     env,
+    headers,
   };
 }

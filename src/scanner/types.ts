@@ -11,9 +11,11 @@ export interface McpServerDef {
   /** stdio only */
   command?: string;
   args?: string[];
+  /** Either transport: clients accept env on remote entries too. */
   env?: Record<string, string>;
   /** http/sse/streamable only */
   url?: string;
+  /** Either transport: clients accept headers on stdio entries too. */
   headers?: Record<string, string>;
 }
 

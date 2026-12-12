@@ -48,6 +48,27 @@ describe("loadConfig", () => {
     expect(transports).toEqual({ a: "streamable", b: "sse", c: "http", d: "sse" });
   });
 
+  it("keeps env on remote entries and headers on stdio entries", () => {
+    // The hardcoded-secret check scans both blocks; dropping the
+    // "wrong transport" one made those secrets invisible to it.
+    const path = writeConfig({
+      mcpServers: {
+        remote: {
+          url: "https://api.example.com/mcp",
+          env: { GITHUB_TOKEN: "ghp_example" },
+        },
+        local: {
+          command: "node",
+          args: ["server.js"],
+          headers: { Authorization: "Bearer example" },
+        },
+      },
+    });
+    const [remote, local] = loadConfig(path);
+    expect(remote?.env).toEqual({ GITHUB_TOKEN: "ghp_example" });
+    expect(local?.headers).toEqual({ Authorization: "Bearer example" });
+  });
+
   it("accepts a bare map without the mcpServers wrapper", () => {
     const path = writeConfig({ my: { command: "uvx", args: ["pkg"] } });
     expect(loadConfig(path)).toHaveLength(1);
